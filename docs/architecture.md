@@ -16,10 +16,10 @@ flowchart LR
     System -.->|"HTTP (позже): синхронизация"| CalendarAPI
 ```
 Пояснения:
-* Пользователь — монтажер, который отправляет ссылку на VOD и получает JSON-манифест.
-* Clip Forge — наша система, принимает запросы, анализирует чат и возвращает таймкоды.
-* Внешний API стримов — источник логов чата (в MVP — fake-stream-api).
-* Стрелки — вызовы по сети (HTTP).
+* Пользователь - монтажер, который отправляет ссылку на VOD и получает JSON-манифест.
+* Clip Forge - наша система, принимает запросы, анализирует чат и возвращает таймкоды.
+* Внешний API стримов - источник логов чата (в MVP - fake-stream-api).
+* Стрелки - вызовы по сети (HTTP).
 
 ## 2. Компоненты системы (C4 Level 2)
 
@@ -73,3 +73,46 @@ flowchart TD
     class RepoPort,CalPort,NotifPort,PgRepo,CalAdapter,NotifAdapter,StreamAdapter adapter;
     class DB,ExtCal,ExtNotif,ExtStream ext;
 ```
+
+**Стрелки:**
+* Сплошные - вызовы в рантайме (HTTP, импорт функций).
+* Пунктирные - зависимости кода на интерфейсы (Dependency Inversion).
+
+**Ответственность и скрываемые детали:**
+* HTTP API & Auth Layer - принимает запросы, проверяет авторизацию. Скрывает веб-фреймворк (FastAPI).
+* Telegram Bot Adapter - обрабатывает команды бота. Скрывает протокол Telegram Bot API.
+* Application Use Cases - координирует сценарии (создание слота, запись, отмена). Скрывает порядок оркестрации.
+* Domain Model - хранит бизнес-правила (слоты, записи, лимит 2 в неделю). Не зависит от БД, Telegram или HTTP.
+* PostgreSQL Repository + Outbox - сохраняет изменения и события в outbox. Скрывает SQL и схему таблиц.
+* Stream API Adapter - получает лог чата по ссылке на VOD. Скрывает URL, токены и формат JSON провайдера.
+* Calendar HTTP Adapter - синхронизирует слоты/записи с календарем. Скрывает формат Google/Outlook.
+* Notification Sender - отправляет уведомления. Скрывает SMTP-конфигурацию и детали API мессенджеров.
+* Background Runner / Scheduler - запускает фоновые задачи по расписанию. Скрывает расписание и логику повторов.
+
+## 3. Диаграмма состояний Job
+
+```mermaid
+stateDiagram-v2
+    [*] --> created : create
+    created --> processing : start
+    processing --> done : finish
+    processing --> failed : fail
+    created --> cancelled : cancel
+    processing --> cancelled : cancel
+    done --> [*]
+    failed --> [*]
+    cancelled --> [*]
+```
+
+**Разрешённые переходы:**
+* `create` → `created`
+* `start` → `processing`
+* `finish` → `done`
+* `fail` → `faile`
+* `cancel` → `cancelled` (из `created` или `processing`)
+
+**Запрещённые переходы и реакция системы:**
+* `done` → `processing` - `InvalidTransitionError` (409 Conflict).
+* `failed` → `processing` - `InvalidTransitionError` (409 Conflict).
+* `cancelled` → `done` - `InvalidTransitionError` (409 Conflict).
+* Любой переход из терминального состояния (`done`, `failed`, `cancelled`) — ошибка 409.
