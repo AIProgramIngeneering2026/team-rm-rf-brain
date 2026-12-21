@@ -1,0 +1,179 @@
+openapi: 3.1.0
+info:
+  title: Clip Forge API
+  version: 1.0.0
+  description: API для анализа чата стримов и получения JSON-манифеста для нарезки клипов.
+servers:
+  - url: /api/v1
+paths:
+  /jobs:
+    post:
+      summary: Создать задачу на поиск хайлайтов
+      operationId: createJob
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+          description: Ключ идемпотентности. Повтор с тем же ключом и тем же телом вернёт прежний ответ.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vod_url]
+              properties:
+                vod_url:
+                  type: string
+                  format: uri
+                  example: "https://www.twitch.tv/videos/2952881609"
+                sensitivity:
+                  type: number
+                  minimum: 0.5
+                  maximum: 3.0
+                  default: 2.0
+                  description: Порог чувствительности (кол-во стандартных отклонений)
+      responses:
+        '201':
+          description: Задача создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '200':
+          description: Задача уже была создана с этим Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /jobs/{job_id}:
+    get:
+      summary: Получить статус задачи и результат
+      operationId: getJob
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Статус задачи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /jobs/{job_id}/cancel:
+    post:
+      summary: Отменить задачу
+      operationId: cancelJob
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Задача отменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  schemas:
+    Job:
+      type: object
+      required: [id, status, created_at]
+      properties:
+        id:
+          type: string
+          example: "job_51a0"
+        status:
+          type: string
+          enum: [created, processing, done, failed, cancelled]
+        created_at:
+          type: string
+          format: date-time
+        result:
+          type: object
+          nullable: true
+          properties:
+            clips:
+              type: array
+              items:
+                type: object
+                properties:
+                  start_time:
+                    type: string
+                    example: "00:32:14"
+                  end_time:
+                    type: string
+                    example: "00:32:51"
+                  average_density:
+                    type: number
+                    example: 98.0
+        error:
+          type: string
+          nullable: true
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: "invalid_params"
+            message:
+              type: string
+              example: "vod_url must be a valid URL"
+            details:
+              type: object
+              nullable: true
+              properties:
+                field:
+                  type: string
+                  example: "vod_url"
+            correlation_id:
+              type: string
+  responses:
+    BadRequest:
+      description: Неверный запрос
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Задача не найдена
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Недопустимый переход состояния
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: Внешний сервис не смог обработать запрос
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
