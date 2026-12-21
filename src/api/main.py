@@ -5,6 +5,7 @@ from src.infrastructure.repository import JobRepository
 from src.domain.job import VodClipJob, JobStatus, InvalidTransitionError
 from pydantic import BaseModel
 from typing import Optional
+from fastapi import Response
 
 app = FastAPI(title="Clip Forge API", version="1.0.0")
 
@@ -22,10 +23,11 @@ def error_response(code: str, message: str, status_code: int):
     raise HTTPException(status_code=status_code, detail={"error": {"code": code, "message": message}})
 
 @app.post("/api/v1/jobs", response_model=JobResponse, status_code=201)
-def create_job(req: CreateJobRequest, idempotency_key: str = Header(..., alias="Idempotency-Key"), db: Session = Depends(get_db)):
+def create_job(req: CreateJobRequest, response: Response, idempotency_key: str = Header(..., alias="Idempotency-Key"), db: Session = Depends(get_db)):
     repo = JobRepository(db)
     existing = repo.get_idempotency_key(idempotency_key)
     if existing:
+        response.status_code = 200
         return existing.response_body
 
     job_id = f"job_{abs(hash(req.vod_url + idempotency_key)) % 1000000}"
