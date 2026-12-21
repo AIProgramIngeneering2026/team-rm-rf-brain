@@ -14,22 +14,22 @@ class StreamChatData:
     duration: int
 
 class StreamApiAdapter:
-    def __init__(self, base_url: str = "http://localhost:8001", timeout: float = 5.0, max_retries: int = 2):
+    def __init__(self, base_url: str = "http://localhost:8001", timeout: float = 5.0, max_retries: int = 2, transport=None):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
+        self.transport = transport  # для тестов
 
     def fetch_chat(self, vod_url: str) -> StreamChatData:
-        """
-        Получает лог чата по ссылке на VOD.
-        Проверяет HTTP-статус, заголовки и содержимое.
-        """
         url = f"{self.base_url}/streams/chat"
+        client_kwargs = {"timeout": self.timeout}
+        if self.transport:
+            client_kwargs["transport"] = self.transport
         last_error = None
-
         for attempt in range(self.max_retries + 1):
             try:
-                response = httpx.get(url, params={"vod_url": vod_url}, timeout=self.timeout)
+                with httpx.Client(**client_kwargs) as client:
+                    response = client.get(url, params={"vod_url": vod_url})
             except httpx.TimeoutException:
                 last_error = StreamAdapterError("timeout", "External API timeout")
                 continue
