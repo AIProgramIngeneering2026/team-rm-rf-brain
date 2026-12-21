@@ -39,14 +39,3 @@ def test_job_finish_then_start_forbidden():
     job.finish({})
     with pytest.raises(InvalidTransitionError):
         job.start()  # З6: Повтор успешного
-﻿
-:skull:РАБОТЫ НЕ БЫВАЕТ МАЛО
-типок Крысок
-.taragi
- 
- 
- 
- 
- 
- 
-1/?
