@@ -39,3 +39,40 @@ def test_job_finish_then_start_forbidden():
     job.finish({})
     with pytest.raises(InvalidTransitionError):
         job.start()  # З6: Повтор успешного
+
+# новый параметризованный тест
+
+@pytest.mark.parametrize("start_status, action, expected_status", [
+    (JobStatus.CREATED, "start", JobStatus.PROCESSING),
+    (JobStatus.PROCESSING, "finish", JobStatus.DONE),
+    (JobStatus.PROCESSING, "fail", JobStatus.FAILED),
+    (JobStatus.CREATED, "cancel", JobStatus.CANCELLED),
+    (JobStatus.PROCESSING, "cancel", JobStatus.CANCELLED),
+])
+def test_job_valid_transitions(start_status, action, expected_status):
+    job = VodClipJob("test-id")
+    job.status = start_status
+    if action == "start":
+        job.start()
+    elif action == "finish":
+        job.finish({"clips": []})
+    elif action == "fail":
+        job.fail("some error")
+    elif action == "cancel":
+        job.cancel()
+    assert job.status == expected_status
+
+@pytest.mark.parametrize("start_status, action", [
+    (JobStatus.DONE, "start"),
+    (JobStatus.FAILED, "start"),
+    (JobStatus.CANCELLED, "finish"),
+    (JobStatus.CREATED, "finish"),
+])
+def test_job_invalid_transitions(start_status, action):
+    job = VodClipJob("test-id")
+    job.status = start_status
+    with pytest.raises(InvalidTransitionError):
+        if action == "start":
+            job.start()
+        elif action == "finish":
+            job.finish({})
