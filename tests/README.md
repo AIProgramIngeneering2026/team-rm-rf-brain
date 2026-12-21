@@ -1,4 +1,4 @@
 Тут находятся автотесты 
 ## ЗАПУСК ТЕСТОВ
 ```bash
-pytest
+pytest --cov=src --cov-report=term-missing
