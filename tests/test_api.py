@@ -1,4 +1,5 @@
 import pytest
+import logging
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -116,3 +117,32 @@ def test_idempotency_different_body():
     # В текущей реализации вернётся прежний ответ (200), но по контракту должно быть 422.
     # Фиксируем как известное ограничение (TODO), либо проверяем, что не создался дубль.
     assert r1.json()["id"] == r2.json()["id"]
+
+def test_health():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+def test_ready():
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+
+def test_correlation_id_in_response():
+    response = client.post(
+        "/api/v1/jobs",
+        headers={"Idempotency-Key": "key_corr", "X-Correlation-ID": "test-corr-123"},
+        json={"vod_url": "https://twitch.tv/videos/1"}
+    )
+    assert response.headers.get("X-Correlation-ID") == "test-corr-123"
+
+def test_no_secret_in_logs(caplog):
+    # Проверяем, что в логах нет секретов (например, пароля)
+    with caplog.at_level(logging.INFO):
+        client.post(
+            "/api/v1/jobs",
+            headers={"Idempotency-Key": "key_secret"},
+            json={"vod_url": "https://twitch.tv/videos/1", "secret_field": "SECRET_VALUE"}
+        )
+    # В логах не должно быть SECRET_VALUE
+    assert "SECRET_VALUE" not in caplog.text
