@@ -20,7 +20,7 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 import sys, os
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
-from src.infrastructure.db import Base
+from src.infrastructure.db import Base, DATABASE_URL
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
@@ -60,8 +60,10 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    configuration = config.get_section(config.config_ini_section, {})
+    configuration["sqlalchemy.url"] = DATABASE_URL
     connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
+        configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
